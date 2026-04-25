@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, useWindowDimensions } from 'react-native';
 import { CircleArrowDown as ArrowDownCircle, CircleArrowUp as ArrowUpCircle, Package, TrendingUp } from 'lucide-react-native';
-import { supabase } from '@/lib/supabase';
+import { getDashboardStats } from '@/lib/mockStore';
 import { Colors } from '@/constants/colors';
-
-const { width } = Dimensions.get('window');
 
 type DashboardStats = {
   totalMasuk: number;
@@ -14,6 +12,7 @@ type DashboardStats = {
 };
 
 export default function DashboardScreen() {
+  const { width } = useWindowDimensions();
   const [stats, setStats] = useState<DashboardStats>({
     totalMasuk: 0,
     totalKeluar: 0,
@@ -23,25 +22,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchStats = async () => {
-    const [masukRes, keluarRes] = await Promise.all([
-      supabase.from('jagung_masuk').select('total_berat'),
-      supabase.from('jagung_keluar').select('total_berat, harga_per_kg'),
-    ]);
-
-    const totalMasuk = (masukRes.data || []).reduce((sum, r) => sum + Number(r.total_berat), 0);
-    const keluarData = keluarRes.data || [];
-    const totalKeluar = keluarData.reduce((sum, r) => sum + Number(r.total_berat), 0);
-    const totalNilai = keluarData.reduce(
-      (sum, r) => sum + Number(r.total_berat) * Number(r.harga_per_kg),
-      0
-    );
-
-    setStats({
-      totalMasuk,
-      totalKeluar,
-      sisaStok: totalMasuk - totalKeluar,
-      totalNilai,
-    });
+    const next = await getDashboardStats();
+    setStats(next);
   };
 
   const onRefresh = async () => {
@@ -56,6 +38,20 @@ export default function DashboardScreen() {
 
   const formatNumber = (n: number) => n.toLocaleString('id-ID');
 
+  const contentStyle = useMemo(() => {
+    const horizontal = width >= 768 ? Math.max(16, Math.floor((width - 720) / 2)) : 16;
+    return { paddingHorizontal: horizontal as number };
+  }, [width]);
+
+  const cardWidth = useMemo(() => {
+    // Responsive: 1 column on very small, 2 on phones, 3+ on tablets/web
+    const gap = 12;
+    const padding = width >= 768 ? Math.max(16, Math.floor((width - 720) / 2)) : 16;
+    const available = width - padding * 2;
+    const cols = width >= 1024 ? 4 : width >= 768 ? 3 : width >= 360 ? 2 : 1;
+    return Math.floor((available - gap * (cols - 1)) / cols);
+  }, [width]);
+
   return (
     <ScrollView
       style={styles.container}
@@ -66,8 +62,8 @@ export default function DashboardScreen() {
         <Text style={styles.headerSubtitle}>Pencatatan Jagung</Text>
       </View>
 
-      <View style={styles.statsGrid}>
-        <View style={[styles.statCard, { borderLeftColor: Colors.primary500 }]}>
+      <View style={[styles.statsGrid, contentStyle]}>
+        <View style={[styles.statCard, { borderLeftColor: Colors.primary500, width: cardWidth }]}>
           <View style={styles.statIconWrap}>
             <ArrowDownCircle size={24} color={Colors.primary600} />
           </View>
@@ -77,7 +73,7 @@ export default function DashboardScreen() {
           </Text>
         </View>
 
-        <View style={[styles.statCard, { borderLeftColor: Colors.warning500 }]}>
+        <View style={[styles.statCard, { borderLeftColor: Colors.warning500, width: cardWidth }]}>
           <View style={styles.statIconWrap}>
             <ArrowUpCircle size={24} color={Colors.warning500} />
           </View>
@@ -87,7 +83,7 @@ export default function DashboardScreen() {
           </Text>
         </View>
 
-        <View style={[styles.statCard, { borderLeftColor: Colors.info500 }]}>
+        <View style={[styles.statCard, { borderLeftColor: Colors.info500, width: cardWidth }]}>
           <View style={styles.statIconWrap}>
             <Package size={24} color={Colors.info500} />
           </View>
@@ -97,7 +93,7 @@ export default function DashboardScreen() {
           </Text>
         </View>
 
-        <View style={[styles.statCard, { borderLeftColor: Colors.success500 }]}>
+        <View style={[styles.statCard, { borderLeftColor: Colors.success500, width: cardWidth }]}>
           <View style={styles.statIconWrap}>
             <TrendingUp size={24} color={Colors.success500} />
           </View>
@@ -108,7 +104,7 @@ export default function DashboardScreen() {
         </View>
       </View>
 
-      <View style={styles.infoSection}>
+      <View style={[styles.infoSection, contentStyle]}>
         <Text style={styles.infoTitle}>Informasi</Text>
         <View style={styles.infoCard}>
           <Text style={styles.infoText}>
@@ -154,12 +150,10 @@ const styles = StyleSheet.create({
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 16,
     marginTop: -16,
     gap: 12,
   },
   statCard: {
-    width: (width - 44) / 2,
     backgroundColor: Colors.white,
     borderRadius: 16,
     padding: 16,

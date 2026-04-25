@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  useWindowDimensions,
 } from 'react-native';
 import { CircleArrowDown as ArrowDownCircle, CircleArrowUp as ArrowUpCircle, Search } from 'lucide-react-native';
-import { supabase } from '@/lib/supabase';
 import { Colors } from '@/constants/colors';
 import { useRouter } from 'expo-router';
 import type { JagungMasuk, JagungKeluar } from '@/types/database';
+import { listKeluar, listMasuk } from '@/lib/mockStore';
 
 type RiwayatItem = {
   type: 'masuk' | 'keluar';
@@ -23,18 +24,16 @@ type RiwayatItem = {
 };
 
 export default function RiwayatScreen() {
+  const { width } = useWindowDimensions();
   const [items, setItems] = useState<RiwayatItem[]>([]);
   const [filter, setFilter] = useState<'semua' | 'masuk' | 'keluar'>('semua');
   const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
 
   const fetchData = async () => {
-    const [masukRes, keluarRes] = await Promise.all([
-      supabase.from('jagung_masuk').select('*').order('tanggal', { ascending: false }),
-      supabase.from('jagung_keluar').select('*').order('tanggal', { ascending: false }),
-    ]);
+    const [masukData, keluarData] = await Promise.all([listMasuk(), listKeluar()]);
 
-    const masukItems: RiwayatItem[] = (masukRes.data || []).map((m: JagungMasuk) => ({
+    const masukItems: RiwayatItem[] = (masukData || []).map((m: JagungMasuk) => ({
       type: 'masuk',
       id: m.id,
       title: m.nama_petani,
@@ -43,7 +42,7 @@ export default function RiwayatScreen() {
       date: m.tanggal,
     }));
 
-    const keluarItems: RiwayatItem[] = (keluarRes.data || []).map((k: JagungKeluar) => ({
+    const keluarItems: RiwayatItem[] = (keluarData || []).map((k: JagungKeluar) => ({
       type: 'keluar',
       id: k.id,
       title: k.tujuan,
@@ -82,6 +81,11 @@ export default function RiwayatScreen() {
     }
   };
 
+  const contentStyle = useMemo(() => {
+    const horizontal = width >= 768 ? Math.max(16, Math.floor((width - 720) / 2)) : 16;
+    return { paddingHorizontal: horizontal as number };
+  }, [width]);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -89,7 +93,7 @@ export default function RiwayatScreen() {
         <Text style={styles.headerSubtitle}>Semua transaksi</Text>
       </View>
 
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, contentStyle]}>
         {(['semua', 'masuk', 'keluar'] as const).map((f) => (
           <TouchableOpacity
             key={f}
@@ -105,6 +109,7 @@ export default function RiwayatScreen() {
 
       <ScrollView
         style={styles.list}
+        contentContainerStyle={contentStyle}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary600} />}
       >
         {filtered.length === 0 ? (
@@ -212,7 +217,6 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   list: {
-    paddingHorizontal: 16,
     marginTop: 16,
   },
   card: {

@@ -10,14 +10,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import { CircleArrowUp as ArrowUpCircle, Save, Camera, FileText } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '@/lib/supabase';
 import { Colors } from '@/constants/colors';
 import type { JagungMasuk } from '@/types/database';
+import { createKeluar, listMasuk } from '@/lib/mockStore';
 
 export default function KeluarScreen() {
+  const { width } = useWindowDimensions();
   const [masukList, setMasukList] = useState<JagungMasuk[]>([]);
   const [selectedMasukId, setSelectedMasukId] = useState('');
   const [selectedMasuk, setSelectedMasuk] = useState<JagungMasuk | null>(null);
@@ -40,14 +42,8 @@ export default function KeluarScreen() {
   }, []);
 
   const fetchMasukList = async () => {
-    const { data, error } = await supabase
-      .from('jagung_masuk')
-      .select('*')
-      .order('tanggal', { ascending: false });
-
-    if (!error && data) {
-      setMasukList(data);
-    }
+    const data = await listMasuk();
+    setMasukList(data);
   };
 
   const onSelectMasuk = (id: string) => {
@@ -97,9 +93,8 @@ export default function KeluarScreen() {
 
     setLoading(true);
     try {
-      const { error } = await supabase.from('jagung_keluar').insert({
+      const created = await createKeluar({
         jagung_masuk_id: selectedMasukId,
-        total_berat: selectedMasuk?.total_berat || 0,
         tujuan: tujuan.trim(),
         driver: driver.trim(),
         no_polisi: noPolisi.trim(),
@@ -110,8 +105,7 @@ export default function KeluarScreen() {
         foto_nota: fotoNota,
         keterangan: keterangan.trim(),
       });
-
-      if (error) throw error;
+      if (!created) throw new Error('Masuk not found');
 
       Alert.alert('Berhasil', 'Data jagung keluar berhasil disimpan');
       resetForm();
@@ -137,6 +131,9 @@ export default function KeluarScreen() {
   };
 
   const totalNilai = (selectedMasuk?.total_berat || 0) * (parseFloat(hargaPerKg) || 0);
+  const contentStyle = {
+    paddingHorizontal: width >= 768 ? Math.max(16, Math.floor((width - 720) / 2)) : 16,
+  } as const;
 
   return (
     <KeyboardAvoidingView
@@ -149,7 +146,7 @@ export default function KeluarScreen() {
           <Text style={styles.headerTitle}>Jagung Keluar</Text>
         </View>
 
-        <View style={styles.form}>
+        <View style={[styles.form, contentStyle]}>
           <Text style={styles.sectionTitle}>Pilih Data Jagung Masuk</Text>
 
           <TouchableOpacity

@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
 import { CircleArrowUp as ArrowUpCircle, Truck, User, Hash, DollarSign, Calendar, Clock, FileText, Camera, MessageSquare } from 'lucide-react-native';
-import { supabase } from '@/lib/supabase';
 import { Colors } from '@/constants/colors';
 import type { JagungKeluarWithMasuk } from '@/types/database';
 import { useLocalSearchParams } from 'expo-router';
+import { getKeluarDetail } from '@/lib/mockStore';
 
 export default function DetailKeluarScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -16,15 +16,8 @@ export default function DetailKeluarScreen() {
   }, [id]);
 
   const fetchDetail = async () => {
-    const { data: result, error } = await supabase
-      .from('jagung_keluar')
-      .select('*, jagung_masuk(*)')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (!error && result) {
-      setData(result as JagungKeluarWithMasuk);
-    }
+    const result = await getKeluarDetail(id);
+    if (result) setData(result as JagungKeluarWithMasuk);
     setLoading(false);
   };
 

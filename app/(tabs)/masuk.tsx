@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,14 +9,16 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Plus, Trash2, Save, CircleArrowDown as ArrowDownCircle } from 'lucide-react-native';
-import { supabase } from '@/lib/supabase';
 import { Colors } from '@/constants/colors';
+import { createMasuk } from '@/lib/mockStore';
 
 type KarungItem = { id: string; berat: string };
 
 export default function MasukScreen() {
+  const { width } = useWindowDimensions();
   const [namaPetani, setNamaPetani] = useState('');
   const [noHp, setNoHp] = useState('');
   const [alamat, setAlamat] = useState('');
@@ -44,6 +46,11 @@ export default function MasukScreen() {
     setKarungList(karungList.map((k) => (k.id === id ? { ...k, berat: value } : k)));
   };
 
+  const contentStyle = useMemo(() => {
+    const horizontal = width >= 768 ? Math.max(16, Math.floor((width - 720) / 2)) : 16;
+    return { paddingHorizontal: horizontal as number };
+  }, [width]);
+
   const handleSubmit = useCallback(async () => {
     if (!namaPetani.trim()) {
       Alert.alert('Peringatan', 'Nama petani harus diisi');
@@ -60,34 +67,16 @@ export default function MasukScreen() {
 
     setLoading(true);
     try {
-      const { data: masukData, error: masukError } = await supabase
-        .from('jagung_masuk')
-        .insert({
-          nama_petani: namaPetani.trim(),
-          no_hp: noHp.trim(),
-          alamat: alamat.trim(),
-          kadar_air: parseFloat(kadarAir) || 0,
-          juru_catat: juruCatat.trim(),
-          tanggal,
-          jam,
-          total_berat: totalBerat,
-        })
-        .select()
-        .single();
-
-      if (masukError) throw masukError;
-
-      const karungInserts = karungList
-        .filter((k) => parseFloat(k.berat) > 0)
-        .map((k) => ({
-          jagung_masuk_id: masukData.id,
-          berat: parseFloat(k.berat),
-        }));
-
-      if (karungInserts.length > 0) {
-        const { error: karungError } = await supabase.from('karung').insert(karungInserts);
-        if (karungError) throw karungError;
-      }
+      await createMasuk({
+        nama_petani: namaPetani.trim(),
+        no_hp: noHp.trim(),
+        alamat: alamat.trim(),
+        kadar_air: parseFloat(kadarAir) || 0,
+        juru_catat: juruCatat.trim(),
+        tanggal,
+        jam,
+        karung: karungList.map((k) => ({ berat: parseFloat(k.berat) || 0 })),
+      });
 
       Alert.alert('Berhasil', 'Data jagung masuk berhasil disimpan');
       resetForm();
@@ -120,7 +109,7 @@ export default function MasukScreen() {
           <Text style={styles.headerTitle}>Jagung Masuk</Text>
         </View>
 
-        <View style={styles.form}>
+        <View style={[styles.form, contentStyle]}>
           <Text style={styles.sectionTitle}>Data Petani</Text>
 
           <View style={styles.field}>
